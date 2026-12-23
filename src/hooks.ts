@@ -1,3 +1,4 @@
+import { sweepSplits } from "./modules/split";
 import { getString, initLocale } from "./utils/locale";
 import { registerItemMenu } from "./modules/itemMenu";
 import {
@@ -36,6 +37,7 @@ async function onStartup() {
   ]);
 
   initLocale();
+  void sweepSplits().catch((error) => Zotero.debug(String(error)));
 
   registerPreferencePane();
   registerMarkdownQueryApiEndpoint();

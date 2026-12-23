@@ -44,3 +44,6 @@ pref-parsed-count-error = 已解析 PDF：读取失败
 pref-data-folder-path = 数据目录：{ $path }
 pref-about-title = 关于
 pref-help = { $name } Build { $version } { $time }
+
+pref-split-long =
+    .label = 自动分卷超过 200 页的 PDF（需 qpdf 和 shasum，续传缓存保留 7 天）

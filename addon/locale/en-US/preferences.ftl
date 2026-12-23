@@ -44,3 +44,6 @@ pref-parsed-count-error = Parsed PDFs: failed to read
 pref-data-folder-path = Data folder: { $path }
 pref-about-title = About
 pref-help = { $name } Build { $version } { $time }
+
+pref-split-long =
+    .label = Split PDFs over 200 pages (requires qpdf and shasum; resume data retained for 7 days)
