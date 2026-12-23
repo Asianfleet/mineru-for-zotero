@@ -138,7 +138,13 @@ export async function renderReaderOverlayForReader(
 
     const mountContainer = getReaderOverlayMountContainer(doc);
     const selectionOptions = createSelectionOptions(reader, state, attachment);
-    const root = buildReaderOverlayRoot(doc, boxes, mode, selectionOptions);
+    const root = buildReaderOverlayRoot(
+      doc,
+      boxes,
+      mode,
+      selectionOptions,
+      true,
+    );
     ensureReaderOverlayStyles(doc);
     positionPageLayers(doc, root);
     mountContainer?.append(root);
