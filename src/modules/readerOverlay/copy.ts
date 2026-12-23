@@ -1,3 +1,4 @@
+import { getPref } from "../../utils/prefs";
 import { formatBoxesForCopy } from "../copyFormatter";
 import { getMinerUStorageRoot } from "../preferenceScript";
 import { createStorage } from "../storage";
@@ -35,6 +36,9 @@ export function formatSelectedBoxesForCopy(
 ): string {
   return formatBoxesForCopy(
     boxes.filter((box) => selectedRawIndexes.has(box.rawIndex)),
+    getPref("formulaCopyMode") === "without-dollar"
+      ? "without-dollar"
+      : "with-dollar",
   );
 }
 

@@ -1,3 +1,5 @@
+pref("defaultBoxMode", "off");
+pref("formulaCopyMode", "ask");
 pref("apiKey", "");
 pref("parseSource", "online");
 pref("parseMode", "precise");

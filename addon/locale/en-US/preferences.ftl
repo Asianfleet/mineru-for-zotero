@@ -44,3 +44,19 @@ pref-parsed-count-error = Parsed PDFs: failed to read
 pref-data-folder-path = Data folder: { $path }
 pref-about-title = About
 pref-help = { $name } Build { $version } { $time }
+
+pref-box-mode = Default box mode
+pref-box-mode-off =
+    .label = Off
+pref-box-mode-hover =
+    .label = Hover only
+pref-box-mode-all =
+    .label = All boxes
+
+pref-formula-copy = Formula copy format
+pref-formula-copy-ask =
+    .label = Show menu
+pref-formula-copy-with-dollar =
+    .label = With delimiters
+pref-formula-copy-without-dollar =
+    .label = Plain LaTeX

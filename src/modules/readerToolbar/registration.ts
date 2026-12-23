@@ -1,3 +1,12 @@
+import { getPref } from "../../utils/prefs";
+import { getAttachmentStatusKey } from "../itemTreeColumn";
+import { getReaderAttachmentRef } from "../readerOverlay/windows";
+import {
+  getReaderOverlayStateForReader,
+  applyReaderOverlayMode,
+} from "../readerOverlay";
+import { getMinerUStorageRoot } from "../preferenceScript";
+import { createStorage } from "../storage";
 import {
   destroyReaderOverlaysByReaderID,
   readerOverlayNeedsWindowSync,
@@ -19,6 +28,43 @@ import type {
 } from "./types";
 
 const panelStore = createReaderToolbarPanelStore();
+interface ReaderCheck {
+  key: string;
+  status: unknown;
+  ready: boolean;
+  precise: boolean;
+  initialized: boolean;
+}
+const checks = new WeakMap<_ZoteroTypes.ReaderInstance, ReaderCheck>();
+function checkResult(reader: _ZoteroTypes.ReaderInstance) {
+  const ref = getReaderAttachmentRef(reader);
+  if (!ref) return;
+  const key = getAttachmentStatusKey(ref);
+  const status = addon.data.itemTreeColumn?.statuses.get(key);
+  const old = checks.get(reader);
+  if (old?.key === key && old.status === status) return old;
+  const same = old?.key === key && old.ready;
+  const check: ReaderCheck = {
+    key,
+    status,
+    ready: !!same,
+    precise: false,
+    initialized: !!same && old.initialized,
+  };
+  checks.set(reader, check);
+  // The existing sync timer picks this up without recreating a closed tab.
+  void createStorage(getMinerUStorageRoot())
+    .readParseStatus(ref)
+    .then((result) => {
+      check.precise = result.preciseReady;
+      check.ready = check.precise || result.liteReady;
+    })
+    .catch((error) => {
+      check.ready = false;
+      Zotero.logError(error);
+    });
+  return check;
+}
 
 /** 为 Zotero main window 注册 MinerU toolbar button 集成。 */
 export async function registerReaderToolbar(
@@ -124,9 +170,24 @@ export function syncWindowToolbar(
   const activeIDs = new Set<string>();
 
   for (const reader of readers) {
+    const check = checkResult(reader);
+    if (!check?.ready) continue;
     const binding = ensureButtonBinding(win, reader, store);
     if (binding) {
       activeIDs.add(reader._instanceID);
+      if (check.precise && !check.initialized) {
+        check.initialized = true;
+        const mode = getPref("defaultBoxMode");
+        if (
+          (mode === "all" || mode === "hover") &&
+          getReaderOverlayStateForReader(reader)?.mode === "off"
+        ) {
+          void applyReaderOverlayMode(reader, mode).catch((error) =>
+            Zotero.logError(error),
+          );
+          continue;
+        }
+      }
       if (readerOverlayNeedsWindowSync(reader)) {
         void renderReaderOverlayForReader(reader);
       }

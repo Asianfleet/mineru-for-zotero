@@ -7,6 +7,8 @@
 declare namespace _ZoteroTypes {
   interface Prefs {
     PluginPrefsMap: {
+      "defaultBoxMode": string;
+      "formulaCopyMode": string;
       "apiKey": string;
       "parseSource": string;
       "parseMode": string;
