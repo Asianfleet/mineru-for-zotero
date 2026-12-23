@@ -4,10 +4,18 @@ import type {
   TableCopyTextFormat,
 } from "./domain";
 
-export function formatBoxesForCopy(boxes: NormalizedBox[]): string {
+export function formatBoxesForCopy(
+  boxes: NormalizedBox[],
+  mode: FormulaCopyMode = "with-dollar",
+): string {
   return [...boxes]
     .sort((a, b) => a.rawIndex - b.rawIndex)
-    .map(formatBoxForCopy)
+    .map((box) =>
+      mode === "without-dollar" &&
+      (isDisplayFormulaBox(box) || isInlineFormulaBox(box))
+        ? formatFormulaBoxForCopy(box, mode)
+        : formatBoxForCopy(box),
+    )
     .filter(Boolean)
     .join("\n\n");
 }

@@ -1,3 +1,4 @@
+import * as readerPrefs from "../utils/prefs";
 import { config } from "../../package.json";
 import {
   generateMarkdownApiToken,
@@ -91,6 +92,20 @@ export function getMinerUStorageRoot(): string {
  */
 export function registerPreferenceValueSync(document: Document): void {
   registerReaderShortcutPreference(document);
+  registerChoicePreferenceSync(
+    document,
+    `zotero-prefpane-${config.addonRef}-formula-copy`,
+    ["ask", "with-dollar", "without-dollar"],
+    () => readerPrefs.getPref("formulaCopyMode"),
+    (value) => readerPrefs.setPref("formulaCopyMode", value),
+  );
+  registerChoicePreferenceSync(
+    document,
+    `zotero-prefpane-${config.addonRef}-box-mode`,
+    ["off", "hover", "all"],
+    () => readerPrefs.getPref("defaultBoxMode"),
+    (value) => readerPrefs.setPref("defaultBoxMode", value),
+  );
   registerTextPreferenceSync(
     document,
     `zotero-prefpane-${config.addonRef}-api-key`,

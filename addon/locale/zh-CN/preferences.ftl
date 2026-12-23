@@ -44,3 +44,19 @@ pref-parsed-count-error = 已解析 PDF：读取失败
 pref-data-folder-path = 数据目录：{ $path }
 pref-about-title = 关于
 pref-help = { $name } Build { $version } { $time }
+
+pref-box-mode = 默认框显示模式
+pref-box-mode-off =
+    .label = 关闭
+pref-box-mode-hover =
+    .label = 仅悬停显示
+pref-box-mode-all =
+    .label = 全部显示
+
+pref-formula-copy = 公式复制格式
+pref-formula-copy-ask =
+    .label = 显示菜单
+pref-formula-copy-with-dollar =
+    .label = 带定界符
+pref-formula-copy-without-dollar =
+    .label = 纯 LaTeX

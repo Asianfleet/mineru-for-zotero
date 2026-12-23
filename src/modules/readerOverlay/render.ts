@@ -1,3 +1,4 @@
+import { getPref } from "../../utils/prefs";
 import {
   formatBoxesForCopy,
   formatFormulaBoxForCopy,
@@ -349,6 +350,14 @@ function createToolbarCopyControl(
     });
   }
 
+  const mode = getPref("formulaCopyMode");
+  if (mode === "with-dollar" || mode === "without-dollar")
+    return createToolbarButton(doc, {
+      action: "copy",
+      className: "mineru-copy-toolbar-button-copy",
+      label: readerOverlayString("reader-copy-box", "Copy"),
+      onClick: () => copyText(formatFormulaBoxForCopy(box, mode)),
+    });
   const group = doc.createElement("div");
   group.className = "mineru-copy-formula-copy-group mineru-copy-menu-group";
   const label = readerOverlayString(
@@ -564,7 +573,12 @@ function createSelectCopyPanel(
 /** 获取 select-copy 面板中允许用户手动选择的文本。 */
 export function getSelectableBoxText(box: NormalizedBox): string {
   if (isFormulaBox(box)) {
-    return formatFormulaBoxForCopy(box, "with-dollar");
+    return formatFormulaBoxForCopy(
+      box,
+      getPref("formulaCopyMode") === "without-dollar"
+        ? "without-dollar"
+        : "with-dollar",
+    );
   }
 
   if (isTableBox(box)) {
@@ -936,7 +950,11 @@ function isTableBox(box: NormalizedBox): boolean {
 }
 
 function hasCopyMenu(box: NormalizedBox): boolean {
-  return isFormulaBox(box) || isTableBox(box);
+  return (
+    isTableBox(box) ||
+    (isFormulaBox(box) &&
+      !["with-dollar", "without-dollar"].includes(getPref("formulaCopyMode")))
+  );
 }
 
 /** 过滤出当前页真正需要渲染的 box 集合。 */

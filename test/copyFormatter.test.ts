@@ -8,6 +8,20 @@ import {
 import { normalizedBoxes } from "./domainFixtures";
 
 describe("copyFormatter", function () {
+  it("applies plain LaTeX only to formulas in a selection", function () {
+    const formula = {
+      ...normalizedBoxes[0],
+      rawIndex: 10,
+      type: "interline_equation",
+      formula: "$$x+y$$",
+      markdown: "$$x+y$$",
+    };
+    assert.equal(
+      formatBoxesForCopy([formula, normalizedBoxes[1]], "without-dollar"),
+      "第二段\n\nx+y",
+    );
+  });
+
   it("copies one text box as markdown", function () {
     assert.equal(formatBoxesForCopy([normalizedBoxes[1]]), "第二段");
   });

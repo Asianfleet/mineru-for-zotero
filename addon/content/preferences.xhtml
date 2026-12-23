@@ -81,6 +81,38 @@
     <label>
       <html:h2 data-l10n-id="pref-reader-shortcuts-title"></html:h2>
     </label>
+    <hbox align="center">
+      <label data-l10n-id="pref-formula-copy" />
+      <radiogroup
+        id="zotero-prefpane-__addonRef__-formula-copy"
+        preference="formulaCopyMode"
+        orient="horizontal"
+        native="true"
+      >
+        <radio data-l10n-id="pref-formula-copy-ask" value="ask" />
+        <radio
+          data-l10n-id="pref-formula-copy-with-dollar"
+          value="with-dollar"
+        />
+        <radio
+          data-l10n-id="pref-formula-copy-without-dollar"
+          value="without-dollar"
+        />
+      </radiogroup>
+    </hbox>
+    <hbox align="center">
+      <label data-l10n-id="pref-box-mode" />
+      <radiogroup
+        id="zotero-prefpane-__addonRef__-box-mode"
+        preference="defaultBoxMode"
+        orient="horizontal"
+        native="true"
+      >
+        <radio data-l10n-id="pref-box-mode-off" value="off" />
+        <radio data-l10n-id="pref-box-mode-hover" value="hover" />
+        <radio data-l10n-id="pref-box-mode-all" value="all" />
+      </radiogroup>
+    </hbox>
     <hbox align="center" style="gap: 6px">
       <label
         for="zotero-prefpane-__addonRef__-overlay-cycle-shortcut"
