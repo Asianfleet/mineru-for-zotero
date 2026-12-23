@@ -1,6 +1,8 @@
+import { getPref } from "../utils/prefs";
+import { splitCheck, recoverMinerUDownload } from "./split";
 import { config } from "../../package.json";
 import { getLocaleID } from "../utils/locale";
-import { parseAttachments } from "./parseManager";
+import { parseAttachments, showMessage } from "./parseManager";
 
 const PARSE_PDF_MENU_ID = `${config.addonRef}-parse-pdf`;
 
@@ -60,6 +62,36 @@ export function createParsePdfMenuRegistration(
           const visible = shouldShowParsePdfMenu(items);
           context.setVisible(visible);
           syncMenuGroupSeparator(context.menuElem, visible);
+        },
+      },
+      {
+        menuType: "menuitem",
+        icon: `chrome://${config.addonRef}/content/mineru.svg`,
+        l10nID: getLocaleID("zip-recover"),
+        onShowing: (_, ctx) =>
+          ctx.setVisible(
+            !!getPref("splitLongPDFs") &&
+              ctx.items?.length === 1 &&
+              isPdfAttachment(ctx.items[0]),
+          ),
+        onCommand: (_, ctx) => {
+          if (ctx.items?.length === 1 && isPdfAttachment(ctx.items[0]))
+            void recoverMinerUDownload(ctx.items[0], showMessage);
+        },
+      },
+      {
+        menuType: "menuitem",
+        icon: `chrome://${config.addonRef}/content/mineru.svg`,
+        l10nID: getLocaleID("split-check"),
+        onShowing: (_, ctx) =>
+          ctx.setVisible(
+            !!getPref("splitLongPDFs") &&
+              ctx.items?.length === 1 &&
+              isPdfAttachment(ctx.items[0]),
+          ),
+        onCommand: (_, ctx) => {
+          if (ctx.items?.length === 1 && isPdfAttachment(ctx.items[0]))
+            void splitCheck(ctx.items[0], showMessage);
         },
       },
     ],

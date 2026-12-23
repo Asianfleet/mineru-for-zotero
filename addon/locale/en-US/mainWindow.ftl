@@ -84,3 +84,21 @@ reader-box-type-code-body = Algorithm description
 reader-box-type-code-footnote = Code footnote
 reader-box-type-aside = Aside
 reader-box-type-unknown = Unknown
+
+zip-recover =
+    .label = Recover MinerU download only
+
+zip-restored = Recovered { $info }
+
+split-check =
+    .label = Check PDF split offline
+
+split-progress = Parsing pages { $label }
+
+split-resume = Resuming pages { $label }
+
+split-cached = Reusing pages { $label }
+
+split-ok = No split needed { $ranges }
+
+split-verified = Verified offline { $ranges }

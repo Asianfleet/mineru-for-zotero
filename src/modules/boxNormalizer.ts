@@ -92,7 +92,7 @@ export function normalizeMinerUBoxes(result: unknown): NormalizedBox[] {
   return boxes;
 }
 
-function extractPages(result: unknown): RawPage[] {
+export function extractPages(result: unknown): RawPage[] {
   const value = result as { pages?: RawPage[]; pdf_info?: RawPage[] };
   return value.pages ?? value.pdf_info ?? [];
 }
@@ -296,7 +296,7 @@ function getBlockImagePath(block: RawBlock): string | null {
   return null;
 }
 
-function normalizeImagePath(path: unknown): string | null {
+export function normalizeImagePath(path: unknown): string | null {
   const value = String(path ?? "")
     .trim()
     .replace(/\\/g, "/");

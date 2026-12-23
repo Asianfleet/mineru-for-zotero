@@ -1,3 +1,5 @@
+import { getPref } from "../utils/prefs";
+import { runParts, type PartJob } from "./split";
 import type { AttachmentRef } from "./domain";
 import type { FluentMessageId } from "../../typings/i10n";
 import { config } from "../../package.json";
@@ -384,26 +386,46 @@ async function parseAttachmentWithDependencies(
     },
     dependencies,
   );
+  let job: PartJob | undefined;
+  let committed = false;
   let parseColumnRunning = false;
   let phase: ParsePhase = "submit";
   try {
     await updateParseColumnStatus(dependencies, "running", attachmentRef, mode);
     parseColumnRunning = true;
-    phase = "submit";
-    const { taskID } = await client.submitPdf(filePath);
-    phase = "poll";
-    showParseNotice(
-      dependencies,
-      createParseSubmittedNotice(currentNoticeContext),
-    );
-    await waitForTask(
+    job = await runParts({
+      file: toNativePath(filePath),
+      enabled: !!getPref("splitLongPDFs"),
       client,
-      taskID,
-      dependencies.delay,
-      getPollTimeoutMs(source, dependencies),
-    );
-    phase = "download";
-    const result = await client.downloadResult(taskID);
+      ref: attachmentRef,
+      mode,
+      source,
+      endpoint:
+        source === "local"
+          ? Zotero.Utilities.Internal.md5(
+              dependencies.getLocalApiBaseURL?.() ?? "",
+            )
+          : "",
+      keepImages: dependencies.getSaveImages?.() !== false,
+      phase: (value) => {
+        phase = value;
+      },
+      notify: (label, kind) => dependencies.showMessage(kind, { label }),
+      poll: async (taskID, split) => {
+        if (!split)
+          showParseNotice(
+            dependencies,
+            createParseSubmittedNotice(currentNoticeContext),
+          );
+        await waitForTask(
+          client,
+          taskID,
+          dependencies.delay,
+          getPollTimeoutMs(source, dependencies),
+        );
+      },
+    });
+    const { taskID, result } = job;
     if (result.kind === "lite") {
       phase = "write";
       if (!result.markdown.trim()) {
@@ -425,6 +447,7 @@ async function parseAttachmentWithDependencies(
         source,
         markdown: result.markdown,
       });
+      committed = true;
       await updateParseColumnStatus(
         dependencies,
         "ready",
@@ -472,6 +495,7 @@ async function parseAttachmentWithDependencies(
       images:
         dependencies.getSaveImages?.() !== false ? result.images : undefined,
     });
+    committed = true;
     await updateParseColumnStatus(
       dependencies,
       "ready",
@@ -506,6 +530,8 @@ async function parseAttachmentWithDependencies(
       mode === "precise" && hasExistingResult,
     );
     dependencies.showMessage(failure.id, failure.args);
+  } finally {
+    await job?.finish?.(committed);
   }
 }
 
@@ -620,7 +646,10 @@ async function waitForTask(
       return;
     }
     if (result.status === "failed") {
-      throw new MinerUTaskError(result.error || "MinerU task failed");
+      throw Object.assign(
+        new MinerUTaskError(result.error || "MinerU task failed"),
+        { terminal: true },
+      );
     }
     await delay(POLL_INTERVAL_MS);
   }
@@ -665,7 +694,10 @@ export function resolveReparseChoiceFromPromptButton(
   return button === 0 ? "reparse" : "use-existing";
 }
 
-function showMessage(id: FluentMessageId, args?: Record<string, string>): void {
+export function showMessage(
+  id: FluentMessageId,
+  args?: Record<string, string>,
+): void {
   const lines = createProgressWindowTexts(id, args, getMessageText);
   const lineOptions = createProgressWindowLineOptions(lines);
   const detailLines = createProgressWindowDetailLines(lines);

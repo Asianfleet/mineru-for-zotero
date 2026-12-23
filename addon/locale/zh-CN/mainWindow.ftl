@@ -84,3 +84,21 @@ reader-box-type-code-body = 算法描述
 reader-box-type-code-footnote = 代码脚注
 reader-box-type-aside = 旁注
 reader-box-type-unknown = 未知
+
+zip-recover =
+    .label = 仅恢复 MinerU 下载
+
+zip-restored = 已恢复 { $info }
+
+split-check =
+    .label = 离线检查 PDF 分卷
+
+split-progress = 正在解析分卷 { $label }
+
+split-resume = 续传分卷 { $label }
+
+split-cached = 复用分卷 { $label }
+
+split-ok = 无需分卷 { $ranges }
+
+split-verified = 离线分卷测试通过 { $ranges }

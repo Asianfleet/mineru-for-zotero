@@ -516,11 +516,11 @@ async function readManifestFile(dir: string): Promise<ParseManifest> {
   return (await readJson(joinPath(dir, MANIFEST_FILE))) as ParseManifest;
 }
 
-async function readJson(path: string): Promise<unknown> {
+export async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readText(path));
 }
 
-async function writeJson(path: string, value: unknown): Promise<void> {
+export async function writeJson(path: string, value: unknown): Promise<void> {
   await writeText(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
@@ -534,7 +534,7 @@ async function readText(path: string): Promise<string> {
     : new TextDecoder().decode(value as BufferSource);
 }
 
-async function writeText(path: string, value: string): Promise<void> {
+export async function writeText(path: string, value: string): Promise<void> {
   await makeDir(dirname(path));
   if (hasIOUtils()) {
     await IOUtils.writeUTF8(toNativePath(path), value, {
@@ -561,7 +561,10 @@ async function writeImages(
   }
 }
 
-async function writeBytes(path: string, value: Uint8Array): Promise<void> {
+export async function writeBytes(
+  path: string,
+  value: Uint8Array,
+): Promise<void> {
   await makeDir(dirname(path));
   if (hasIOUtils()) {
     await IOUtils.write(toNativePath(path), value, {
@@ -574,7 +577,7 @@ async function writeBytes(path: string, value: Uint8Array): Promise<void> {
   });
 }
 
-async function readBytes(path: string): Promise<Uint8Array> {
+export async function readBytes(path: string): Promise<Uint8Array> {
   if (hasIOUtils()) {
     return IOUtils.read(toNativePath(path));
   }
@@ -584,7 +587,7 @@ async function readBytes(path: string): Promise<Uint8Array> {
     : new Uint8Array(value as ArrayBuffer | ArrayLike<number>);
 }
 
-async function makeDir(path: string): Promise<void> {
+export async function makeDir(path: string): Promise<void> {
   if (hasIOUtils()) {
     await IOUtils.makeDirectory(toNativePath(path), {
       createAncestors: true,
@@ -604,7 +607,7 @@ async function makeDir(path: string): Promise<void> {
   }
 }
 
-async function exists(path: string): Promise<boolean> {
+export async function exists(path: string): Promise<boolean> {
   if (hasIOUtils()) {
     return IOUtils.exists(toNativePath(path));
   }
@@ -620,7 +623,7 @@ async function movePath(from: string, to: string): Promise<void> {
   await OS.File.move(toNativePath(from), toNativePath(to));
 }
 
-async function removePath(path: string): Promise<void> {
+export async function removePath(path: string): Promise<void> {
   if (hasIOUtils()) {
     await IOUtils.remove(toNativePath(path), {
       ignoreAbsent: true,
@@ -642,7 +645,7 @@ async function removePath(path: string): Promise<void> {
   await OS.File.remove(toNativePath(path), { ignoreAbsent: true });
 }
 
-async function readDir(path: string): Promise<string[]> {
+export async function readDir(path: string): Promise<string[]> {
   if (hasIOUtils()) {
     const children = await IOUtils.getChildren(toNativePath(path));
     return children.map((child) => basename(child));
@@ -685,7 +688,7 @@ function hasIOUtils(): boolean {
   return typeof IOUtils !== "undefined";
 }
 
-function joinPath(...parts: string[]): string {
+export function joinPath(...parts: string[]): string {
   return normalizePath(parts.filter(Boolean).join("/"));
 }
 
@@ -777,7 +780,7 @@ function basename(path: string): string {
   return index === -1 ? normalized : normalized.slice(index + 1);
 }
 
-function resolveFsRoot(path: string): string {
+export function resolveFsRoot(path: string): string {
   const parts = normalizePath(path).split("/");
   const [key, ...rest] = parts;
   const base = getDirectoryServicePath(key);
