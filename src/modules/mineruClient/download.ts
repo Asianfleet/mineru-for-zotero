@@ -4,7 +4,12 @@ import { readFileBytes } from "./file";
 import { errorMessage, normalizeBinary, toStandaloneArrayBuffer } from "./http";
 import { safeURL } from "./path";
 import type { ExtractResultsBatchResponse, ZipEntries } from "./types";
-import { readZip, readZipFile, textMapToZipEntries } from "./zip";
+import {
+  readZipWithFileFallback,
+  readZip,
+  readZipFile,
+  textMapToZipEntries,
+} from "./zip";
 
 /**
  * 尝试解析网络 ZIP，失败时按文件下载和 Markdown URL 顺序回退。
@@ -19,7 +24,7 @@ export async function readZipOrFallback(
 ): Promise<ZipEntries> {
   const diagnostics: string[] = [];
   try {
-    return await readZip(zipBuffer);
+    return await decodeDownload(zipBuffer);
   } catch (zipError) {
     diagnostics.push(
       `network ${safeURL(zipURL)} ${zipBuffer.byteLength} bytes: ${errorMessage(zipError)}`,
@@ -34,7 +39,7 @@ export async function readZipOrFallback(
         diagnostics.push(
           `file ${safeURL(zipURL)} ${fileResult.byteLength} bytes`,
         );
-        return await readZip(toStandaloneArrayBuffer(fileResult));
+        return await decodeDownload(toStandaloneArrayBuffer(fileResult));
       } catch (fileError) {
         diagnostics.push(
           `file ${safeURL(zipURL)} failed: ${errorMessage(fileError)}`,
@@ -277,8 +282,11 @@ export async function downloadWithNsIProcess(
   const xpcom = globalThis as typeof globalThis & {
     Components?: typeof Components;
   };
-  const classes = xpcom.Components?.classes;
-  const interfaces = xpcom.Components?.interfaces;
+  const components =
+    xpcom.Components ??
+    (typeof Components !== "undefined" ? Components : undefined);
+  const classes = components?.classes;
+  const interfaces = components?.interfaces;
   if (!classes || !interfaces) {
     return { used: false, reason: "no Components classes/interfaces" };
   }
@@ -399,4 +407,11 @@ export async function writeDownloadedBytes(
     return;
   }
   await OS.File.writeAtomic(path, bytes);
+}
+
+async function decodeDownload(buffer: ArrayBuffer) {
+  // Keep empty responses on the retry path without creating temporary files.
+  return buffer.byteLength >= 22
+    ? readZipWithFileFallback(buffer)
+    : readZip(buffer);
 }

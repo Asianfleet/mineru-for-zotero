@@ -9,8 +9,11 @@ export function readZipFile(path: string): ZipEntries | null {
   const xpcom = globalThis as typeof globalThis & {
     Components?: typeof Components;
   };
-  const classes = xpcom.Components?.classes;
-  const interfaces = xpcom.Components?.interfaces;
+  const components =
+    xpcom.Components ??
+    (typeof Components !== "undefined" ? Components : undefined);
+  const classes = components?.classes;
+  const interfaces = components?.interfaces;
   if (!classes || !interfaces) {
     return null;
   }
@@ -28,8 +31,7 @@ export function readZipFile(path: string): ZipEntries | null {
   try {
     reader.open(file);
     const names = reader.findEntries("*");
-    while (names.hasMore()) {
-      const name = names.getNext();
+    for (const name of zipNames(names)) {
       if (reader.getEntry(name).isDirectory) {
         continue;
       }
@@ -64,7 +66,15 @@ export function readZipEntryBytes(
   try {
     binary.setInputStream(input);
     const entry = reader.getEntry(name);
-    return new Uint8Array(binary.readByteArray(entry.realSize));
+    const bytes = new Uint8Array(entry.realSize);
+    for (let pos = 0; pos < bytes.length; ) {
+      const chunk = binary.readByteArray(Math.min(65536, bytes.length - pos));
+      if (!chunk.length)
+        throw new MinerUTaskError("Unexpected end of ZIP entry");
+      bytes.set(chunk, pos);
+      pos += chunk.length;
+    }
+    return bytes;
   } finally {
     input.close();
   }
@@ -73,7 +83,10 @@ export function readZipEntryBytes(
 /**
  * 解析 ZIP ArrayBuffer 并返回 MinerU 结果需要的条目集合。
  */
-export async function readZip(buffer: ArrayBuffer): Promise<ZipEntries> {
+export async function readZip(
+  buffer: ArrayBuffer,
+  scope = globalThis,
+): Promise<ZipEntries> {
   const bytes = new Uint8Array(buffer);
   const entries: ZipEntries = new Map();
   const centralOffset = findCentralDirectoryOffset(bytes);
@@ -97,6 +110,7 @@ export async function readZip(buffer: ArrayBuffer): Promise<ZipEntries> {
       method,
       compressedSize,
       uncompressedSize,
+      scope,
     );
     if (shouldReadZipEntry(name)) {
       entries.set(name, { name, bytes: content });
@@ -129,6 +143,15 @@ export async function readZipWithFileFallback(
         { cause: zipError },
       );
     } catch (fallbackError) {
+      const win =
+        typeof Zotero !== "undefined" ? Zotero.getMainWindow?.() : null;
+      if (win && "DecompressionStream" in win) {
+        try {
+          return await readZip(buffer, win as unknown as typeof globalThis);
+        } catch {
+          /* retain both primary diagnostics */
+        }
+      }
       throw new MinerUTaskError(
         `${errorText(zipError)}; nsIZipReader fallback failed: ${errorText(
           fallbackError,
@@ -150,6 +173,7 @@ export async function readZipEntry(
   method: number,
   compressedSize: number,
   uncompressedSize: number,
+  scope = globalThis,
 ): Promise<Uint8Array> {
   if (readUint32(bytes, localOffset) !== 0x04034b50) {
     throw new MinerUTaskError("MinerU result zip has an invalid local header");
@@ -164,7 +188,7 @@ export async function readZipEntry(
     return compressed;
   }
   if (method === 8) {
-    return inflateRaw(compressed, uncompressedSize);
+    return inflateRaw(compressed, uncompressedSize, scope);
   }
   throw new MinerUTaskError(`Unsupported MinerU result zip method ${method}`);
 }
@@ -175,9 +199,10 @@ export async function readZipEntry(
 export async function inflateRaw(
   compressed: Uint8Array,
   expectedSize: number,
+  scope = globalThis,
 ): Promise<Uint8Array> {
   const streamCtor = (
-    globalThis as typeof globalThis & {
+    scope as typeof globalThis & {
       DecompressionStream?: new (format: string) => DecompressionStream;
     }
   ).DecompressionStream;
@@ -187,10 +212,10 @@ export async function inflateRaw(
     );
   }
 
-  const stream = new Blob([compressed])
+  const stream = new scope.Blob([compressed])
     .stream()
     .pipeThrough(new streamCtor("deflate-raw"));
-  const buffer = await new Response(stream).arrayBuffer();
+  const buffer = await new scope.Response(stream).arrayBuffer();
   const result = new Uint8Array(buffer);
   if (expectedSize > 0 && result.length !== expectedSize) {
     throw new MinerUTaskError("MinerU result zip entry size mismatch");
@@ -319,4 +344,14 @@ export function readUint32(bytes: Uint8Array, offset: number): number {
     0,
     true,
   );
+}
+
+export function* zipNames(
+  names: Iterable<string> | { hasMore(): boolean; getNext(): string },
+) {
+  if (Symbol.iterator in names) {
+    yield* names;
+    return;
+  }
+  while (names.hasMore()) yield names.getNext();
 }
