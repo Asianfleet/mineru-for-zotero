@@ -44,3 +44,6 @@ pref-parsed-count-error = Parsed PDFs: failed to read
 pref-data-folder-path = Data folder: { $path }
 pref-about-title = About
 pref-help = { $name } Build { $version } { $time }
+
+pref-chinese-punctuation =
+    .label = Use Chinese punctuation between adjacent Han characters

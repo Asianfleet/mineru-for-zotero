@@ -1,3 +1,5 @@
+import { getPref } from "../utils/prefs";
+import { chinesePunctuation, chineseBoxes } from "./chinesePunctuation";
 import type {
   AttachmentRef,
   LiteParseManifest,
@@ -144,7 +146,8 @@ export function createStorage(rootDir: string): StorageAdapter {
       if (!Array.isArray(boxes)) {
         throw new Error("boxes.normalized.json is not an array");
       }
-      return refreshStaleBoxes(dir, boxes as NormalizedBox[]);
+      const current = await refreshStaleBoxes(dir, boxes as NormalizedBox[]);
+      return getPref("chinesePunctuation") ? chineseBoxes(current) : current;
     },
 
     async readImageDataURL(ref, imageMarkdownPath) {
@@ -322,7 +325,8 @@ async function readReadyMarkdown(
   if (manifest.status !== "ready") {
     throw new Error(`MinerU result is not ready: ${manifest.status}`);
   }
-  return readText(joinPath(dir, CONTENT_FILE));
+  const text = await readText(joinPath(dir, CONTENT_FILE));
+  return getPref("chinesePunctuation") ? chinesePunctuation(text) : text;
 }
 
 async function hasReadyPreciseResult(
@@ -406,7 +410,8 @@ async function readReadyLiteMarkdown(
   if (!(await hasReadyLiteResultInDir(dir))) {
     throw new Error("MinerU lite result is not ready");
   }
-  return readText(joinPath(dir, LITE_CONTENT_FILE));
+  const text = await readText(joinPath(dir, LITE_CONTENT_FILE));
+  return getPref("chinesePunctuation") ? chinesePunctuation(text) : text;
 }
 
 async function readImageDataURLFromDir(
