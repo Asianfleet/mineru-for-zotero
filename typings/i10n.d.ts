@@ -50,6 +50,7 @@ export type FluentMessageId =
   | 'pref-api-source-local'
   | 'pref-api-source-online'
   | 'pref-api-source-title'
+  | 'pref-compact-results'
   | 'pref-data-folder-path'
   | 'pref-data-folder-title'
   | 'pref-data-storage-title'

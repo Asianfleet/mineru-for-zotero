@@ -17,6 +17,7 @@ declare namespace _ZoteroTypes {
       "apiToken": string;
       "saveImages": boolean;
       "overlayCycleShortcut": string;
+      "compactResults": boolean;
     };
   }
 }

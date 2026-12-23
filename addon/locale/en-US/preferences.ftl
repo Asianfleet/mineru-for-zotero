@@ -44,3 +44,6 @@ pref-parsed-count-error = Parsed PDFs: failed to read
 pref-data-folder-path = Data folder: { $path }
 pref-about-title = About
 pref-help = { $name } Build { $version } { $time }
+
+pref-compact-results =
+    .label = Compact new results (omit raw JSON and images, requires pdftoppm for image copy)

@@ -9,7 +9,10 @@ export interface AttachmentRef {
   mtime: number;
 }
 
+export type CropRect = [number, number, number, number, number, number, number];
 export interface NormalizedBox {
+  crop?: CropRect;
+  extraCrops?: [string, CropRect][];
   rawIndex: number;
   page: number;
   type: MinerUBoxType;
@@ -38,6 +41,7 @@ export interface MinerUImageReadResult {
 }
 
 export interface ParseManifest {
+  compact?: boolean;
   attachmentID: number;
   attachmentKey: string;
   libraryID: number;
