@@ -60,9 +60,12 @@ export function setHoveredBox(
   root: HTMLElement,
   hoveredBox: HTMLElement | null,
 ): void {
-  for (const element of getBoxElements(root)) {
-    setElementClass(element, "mineru-copy-box-hovered", element === hoveredBox);
+  if (!root.querySelectorAll) return;
+  const name = "mineru-copy-box-hovered";
+  for (const element of root.querySelectorAll<HTMLElement>("." + name)) {
+    if (element !== hoveredBox) setElementClass(element, name, false);
   }
+  if (hoveredBox) setElementClass(hoveredBox, name, true);
 }
 
 /** 根据坐标找到最上层可交互的 overlay box。 */
@@ -76,7 +79,17 @@ export function findBoxAtPoint(
     formulaMenuActive?: boolean;
   } = {},
 ): HTMLElement | null {
-  const boxes = getBoxElements(root);
+  if (!root.querySelectorAll) return null;
+  const normalHitTestBoxes = getNormalHitTestBoxes(root, clientX, clientY);
+  // 浮动菜单可能跨页，保留其所属框，但不要逐个检查其他页的操作栏。
+  const boxes = Array.from(
+    new Set([
+      ...normalHitTestBoxes,
+      ...root.querySelectorAll<HTMLElement>(".mineru-copy-box-hovered"),
+      ...root.querySelectorAll<HTMLElement>(".mineru-copy-box-actions-active"),
+      ...root.querySelectorAll<HTMLElement>(".mineru-copy-box:hover"),
+    ]),
+  );
   const openSelectPanelBox = findOpenSelectPanelBoxAtPoint(
     boxes,
     clientX,
@@ -134,12 +147,6 @@ export function findBoxAtPoint(
     return visibleActionsBox;
   }
 
-  const normalHitTestBoxes = getNormalHitTestBoxes(
-    root,
-    boxes,
-    clientX,
-    clientY,
-  );
   for (let index = normalHitTestBoxes.length - 1; index >= 0; index -= 1) {
     const box = normalHitTestBoxes[index];
     const rect = box.getBoundingClientRect?.();
@@ -184,26 +191,28 @@ function findBoxInVisibleActionsHoverArea(
 
 function getNormalHitTestBoxes(
   root: HTMLElement,
-  boxes: HTMLElement[],
   clientX: number,
   clientY: number,
 ): HTMLElement[] {
   const layers = getPageLayerElements(root);
   if (layers.length === 0) {
-    return boxes;
+    return getBoxElements(root);
   }
 
+  let measured = false;
   for (let index = layers.length - 1; index >= 0; index -= 1) {
     const layer = layers[index];
     if (layer.hidden) {
       continue;
     }
     const rect = layer.getBoundingClientRect?.();
-    if (rect && isPointInRect(clientX, clientY, rect)) {
+    if (!rect || rect.right <= rect.left || rect.top >= rect.bottom) continue;
+    measured = true;
+    if (isPointInRect(clientX, clientY, rect)) {
       return getBoxElements(layer);
     }
   }
-  return boxes;
+  return measured ? [] : getBoxElements(root);
 }
 
 function getPageLayerElements(root: HTMLElement): HTMLElement[] {

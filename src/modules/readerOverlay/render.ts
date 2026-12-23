@@ -45,12 +45,27 @@ export function computeBoxStyle(box: NormalizedBox): ReaderOverlayBoxStyle {
   };
 }
 
+const renderers = new WeakMap<HTMLElement, () => void>();
+
+export function syncPageContent(layer: HTMLElement, visible: boolean) {
+  const render = renderers.get(layer);
+  if (!render) return;
+  if (visible && !layer.childElementCount) render();
+  if (
+    !visible &&
+    layer.childElementCount &&
+    !layer.classList.contains("mineru-copy-page-layer-actions-active")
+  )
+    layer.replaceChildren();
+}
+
 /** 根据当前 boxes 和 mode 构建完整 overlay root。 */
 export function buildReaderOverlayRoot(
   doc: Document,
   boxes: NormalizedBox[],
   mode: Exclude<OverlayMode, "off">,
   selectionOptions: ReaderOverlaySelectionOptions = {},
+  virtualize = false,
 ): HTMLDivElement {
   const root = doc.createElement("div");
   root.className = `mineru-copy-overlay-root mineru-copy-mode-${mode}`;
@@ -58,32 +73,28 @@ export function buildReaderOverlayRoot(
     "mineru-copy-has-selection",
     (selectionOptions.selectedRawIndexes?.size ?? 0) > 0,
   );
-  const selectableRawIndexes = [
-    ...(selectionOptions.selectableRawIndexes ?? []),
-  ];
-  const rangeSelectableRawIndexes = [
-    ...(selectionOptions.rangeSelectableRawIndexes ?? []),
-  ];
-
+  const all = new Set(selectionOptions.selectableRawIndexes);
+  const range = new Set(selectionOptions.rangeSelectableRawIndexes);
   for (const page of groupBoxesByPage(boxes)) {
     const layer = doc.createElement("div");
     layer.className = "mineru-copy-page-layer";
     layer.dataset.pageNumber = String(page.page);
 
-    for (const box of getRenderablePageBoxes(page.boxes)) {
-      if (!selectableRawIndexes.includes(box.rawIndex)) {
-        selectableRawIndexes.push(box.rawIndex);
-      }
-      if (
-        isRangeSelectableBox(box) &&
-        !rangeSelectableRawIndexes.includes(box.rawIndex)
-      ) {
-        rangeSelectableRawIndexes.push(box.rawIndex);
-      }
-      layer.append(createBoxElement(doc, box, selectionOptions));
+    const pageBoxes = getRenderablePageBoxes(page.boxes);
+    for (const box of pageBoxes) {
+      all.add(box.rawIndex);
+      if (isRangeSelectableBox(box)) range.add(box.rawIndex);
     }
+    const render = () => {
+      for (const box of pageBoxes)
+        layer.append(createBoxElement(doc, box, selectionOptions));
+    };
+    if (virtualize) renderers.set(layer, render);
+    else render();
     root.append(layer);
   }
+  const selectableRawIndexes = Array.from(all);
+  const rangeSelectableRawIndexes = Array.from(range);
   selectionOptions.selectableRawIndexes = selectableRawIndexes;
   selectionOptions.rangeSelectableRawIndexes = rangeSelectableRawIndexes;
   root.dataset.selectableRawIndexes = selectableRawIndexes.join(",");

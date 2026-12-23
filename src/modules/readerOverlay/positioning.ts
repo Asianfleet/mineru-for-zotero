@@ -1,3 +1,4 @@
+import { syncPageContent } from "./render";
 import { safeReaderOverlayCleanup } from "./diagnostics";
 import {
   applyReaderOverlayBoxSelectionFromElement,
@@ -596,17 +597,36 @@ export function getPrimaryScrollContainer(doc: Document): Element | null {
 
 /** 根据 PDF.js page 元素的位置同步 overlay page layer。 */
 export function positionPageLayers(doc: Document, root: HTMLDivElement): void {
-  for (const layer of Array.from(
-    root.querySelectorAll(".mineru-copy-page-layer"),
-  ) as HTMLElement[]) {
-    const pageNumber = Number(layer.dataset.pageNumber ?? 1);
-    const pageElement = findPageElement(doc, pageNumber);
-    if (!pageElement) {
+  const height = doc.defaultView?.innerHeight;
+  const pages = new Map<string, Element>();
+  for (const page of doc.querySelectorAll?.(
+    ".page[data-page-number], .page[data-page]",
+  ) ?? []) {
+    const number =
+      page.getAttribute("data-page-number") ?? page.getAttribute("data-page");
+    if (number && !pages.has(number)) pages.set(number, page);
+  }
+  // 先读页面尺寸，再统一写入 DOM，避免在滚动中反复触发布局。
+  const layout = (
+    Array.from(
+      root.querySelectorAll(".mineru-copy-page-layer"),
+    ) as HTMLElement[]
+  ).map((layer) => {
+    const number = layer.dataset.pageNumber ?? "1";
+    const page = pages.size
+      ? pages.get(number)
+      : findPageElement(doc, Number(number));
+    return { layer, rect: page?.getBoundingClientRect() };
+  });
+  for (const { layer, rect } of layout) {
+    const visible =
+      !!rect &&
+      (!height || (rect.bottom > -height / 2 && rect.top < height * 1.5));
+    syncPageContent(layer, visible);
+    if (!rect || !visible) {
       layer.hidden = true;
       continue;
     }
-
-    const rect = pageElement.getBoundingClientRect();
     layer.hidden = false;
     layer.style.left = `${rect.left}px`;
     layer.style.top = `${rect.top}px`;
@@ -644,11 +664,18 @@ export function forwardWheelToUnderlyingElement(
   }
 
   let target: Element | null = null;
-  const restoreOverlayHitTesting = disableOverlayHitTesting(root);
-  try {
-    target = elementFromPoint(event.clientX, event.clientY);
-  } finally {
-    restoreOverlayHitTesting();
+  if (doc.elementsFromPoint)
+    target =
+      doc
+        .elementsFromPoint(event.clientX, event.clientY)
+        .find((el) => !root.contains(el)) ?? null;
+  else {
+    const restoreOverlayHitTesting = disableOverlayHitTesting(root);
+    try {
+      target = elementFromPoint(event.clientX, event.clientY);
+    } finally {
+      restoreOverlayHitTesting();
+    }
   }
 
   if (!target || root.contains(target)) {

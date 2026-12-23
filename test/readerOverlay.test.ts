@@ -1614,6 +1614,13 @@ describe("readerOverlay", function () {
 
   it("updates reader overlay state when the rendered selectable panel opens", async function () {
     const doc = createDocumentStub();
+    doc.querySelector = (selector) =>
+      selector.startsWith(".page[")
+        ? ({
+            getBoundingClientRect: () =>
+              createRect({ left: 0, top: 0, right: 400, bottom: 600 }),
+          } as unknown as Element)
+        : null;
     const reader = createReader({
       instanceID: "reader-select-panel-state",
       attachmentKey: "PANELSTATE",
@@ -1672,6 +1679,39 @@ describe("readerOverlay", function () {
     };
 
     assert.strictEqual(findPageElement(doc as unknown as Document, 2), page);
+  });
+
+  it("defers offscreen boxes but retains range indexes across pages", function () {
+    const doc = createDocumentStub();
+    const root = buildReaderOverlayRoot(
+      doc as unknown as Document,
+      [
+        createBox(0, "text", "one"),
+        { ...createBox(1, "text", "two"), page: 2 },
+      ],
+      "all",
+      {},
+      true,
+    );
+    assert.equal(root.dataset.rangeSelectableRawIndexes, "0,1");
+    assert.lengthOf(root.querySelectorAll(".mineru-copy-box"), 0);
+    const page = {
+      getBoundingClientRect: () => ({
+        left: 10,
+        top: 10,
+        width: 100,
+        height: 100,
+        bottom: 110,
+      }),
+    };
+    doc.querySelector = (selector: string) =>
+      selector === '.page[data-page-number="2"]'
+        ? (page as unknown as Element)
+        : null;
+    positionPageLayers(doc as unknown as Document, root);
+    const boxes = root.querySelectorAll<HTMLElement>(".mineru-copy-box");
+    assert.lengthOf(boxes, 1);
+    assert.equal(boxes[0].dataset.rawIndex, "1");
   });
 
   it("hides only page layers whose PDF page cannot be mapped", function () {
@@ -2518,12 +2558,22 @@ describe("readerOverlay", function () {
     firstLayer.append(firstBox);
     secondLayer.append(...secondPageBoxes);
     root.append(firstLayer, secondLayer);
+    const query = root.querySelectorAll.bind(root);
+    root.querySelectorAll = (selector: string) => {
+      assert.notEqual(selector, ".mineru-copy-box", "scanned every page");
+      return query(selector);
+    };
 
     assert.equal(
       findBoxAtPoint(root as unknown as HTMLElement, 40, 40),
       firstBox,
     );
     assert.equal(firstBoxRectReads, 1);
+    const overlay = root as unknown as HTMLElement;
+    setHoveredBox(overlay, firstBox as unknown as HTMLElement);
+    assert.isNull(findBoxAtPoint(overlay, 40, 210));
+    setHoveredBox(overlay, null);
+    assert.notInclude(firstBox.className, "mineru-copy-box-hovered");
     assert.equal(secondPageRectReads, 0);
   });
 
