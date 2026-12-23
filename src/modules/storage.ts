@@ -1,3 +1,6 @@
+import { getPref } from "../utils/prefs";
+import { prepareOverlay, overlayIndex } from "./cropIndex";
+import type { CropRect } from "./domain";
 import type {
   AttachmentRef,
   LiteParseManifest,
@@ -144,20 +147,28 @@ export function createStorage(rootDir: string): StorageAdapter {
       if (!Array.isArray(boxes)) {
         throw new Error("boxes.normalized.json is not an array");
       }
+      if (manifest.compact) return boxes as NormalizedBox[];
       return refreshStaleBoxes(dir, boxes as NormalizedBox[]);
     },
 
     async readImageDataURL(ref, imageMarkdownPath) {
-      return readImageDataURLFromDir(
-        getAttachmentDir(fsRoot, ref),
-        imageMarkdownPath,
+      return (
+        (
+          await readImageFromDir(
+            getAttachmentDir(fsRoot, ref),
+            imageMarkdownPath,
+            ref,
+          )
+        )?.dataURL ?? null
       );
     },
-
     async readImage(ref, imageMarkdownPath) {
-      return readImageFromDir(getAttachmentDir(fsRoot, ref), imageMarkdownPath);
+      return readImageFromDir(
+        getAttachmentDir(fsRoot, ref),
+        imageMarkdownPath,
+        ref,
+      );
     },
-
     async writeResult(input) {
       const manifest: ParseManifest = {
         attachmentID: input.attachment.id,
@@ -278,11 +289,29 @@ async function writeAttachmentResultDir(
   try {
     await removePath(tempDir);
     await makeDir(tempDir);
+    const compact =
+      input.manifest.status === "ready" && getPref("compactResults");
+    if (compact) input.manifest.compact = true;
     await writeJson(joinPath(tempDir, MANIFEST_FILE), input.manifest);
-    await writeJson(joinPath(tempDir, RAW_RESULT_FILE), input.rawResult);
+    if (!compact)
+      await writeJson(joinPath(tempDir, RAW_RESULT_FILE), input.rawResult);
     await writeText(joinPath(tempDir, CONTENT_FILE), input.markdown);
-    await writeJson(joinPath(tempDir, BOXES_FILE), input.boxes);
-    await writeImages(joinPath(tempDir, IMAGES_DIR), input.images ?? []);
+    if (compact)
+      await writeText(
+        joinPath(tempDir, BOXES_FILE),
+        JSON.stringify(
+          prepareOverlay(
+            input.boxes.map((box) => ({
+              ...box,
+              tableFormats: { ...box.tableFormats },
+            })),
+            input.rawResult,
+          ),
+        ),
+      );
+    else await writeJson(joinPath(tempDir, BOXES_FILE), input.boxes);
+    if (!compact)
+      await writeImages(joinPath(tempDir, IMAGES_DIR), input.images ?? []);
     await input.validate?.(tempDir);
     await preserveLiteFiles(targetDir, tempDir);
   } catch (error) {
@@ -409,20 +438,111 @@ async function readReadyLiteMarkdown(
   return readText(joinPath(dir, LITE_CONTENT_FILE));
 }
 
-async function readImageDataURLFromDir(
-  dir: string,
-  imageMarkdownPath: string,
-): Promise<string | null> {
-  const image = await readImageFromDir(dir, imageMarkdownPath);
-  return image?.dataURL ?? null;
+let lastCropIndex:
+  | { stamp: string; index: Promise<Map<string, CropRect>> }
+  | undefined;
+async function renderCrop(pdf: string, rect: CropRect) {
+  const [page, w, h, x, y, width, height] = rect.map(String);
+  const tmp = Zotero.File.pathToFile(PathUtils.tempDir);
+  tmp.append("mineru-crop");
+  tmp.createUnique(1, 0o700);
+  try {
+    const out = tmp.clone();
+    out.append("region");
+    const bin = [
+      "/opt/homebrew/bin/pdftoppm",
+      "/usr/local/bin/pdftoppm",
+      "/usr/bin/pdftoppm",
+    ];
+    const path = (
+      await Promise.all(bin.map(async (p) => ((await exists(p)) ? p : null)))
+    ).find(Boolean);
+    if (!path) throw Error("pdftoppm unavailable");
+    await Zotero.Utilities.Internal.exec(path, [
+      "-cropbox",
+      "-f",
+      page,
+      "-l",
+      page,
+      "-singlefile",
+      "-scale-to-x",
+      w,
+      "-scale-to-y",
+      h,
+      "-x",
+      x,
+      "-y",
+      y,
+      "-W",
+      width,
+      "-H",
+      height,
+      "-png",
+      pdf,
+      out.path,
+    ]);
+    return await readBytes(out.path + ".png");
+  } finally {
+    tmp.remove(true);
+  }
 }
-
-/**
- * 从附件结果目录读取 MinerU 图片字节，并复用 Markdown 图片路径安全校验。
- */
+async function cropFromSource(dir: string, key: string, ref: AttachmentKeyRef) {
+  const manifest = await readManifestFile(dir);
+  if (
+    !manifest.compact ||
+    manifest.status !== "ready" ||
+    manifest.attachmentKey !== ref.key ||
+    manifest.libraryID !== ref.libraryID
+  )
+    return null;
+  const item = await Zotero.Items.getByLibraryAndKeyAsync(
+    ref.libraryID,
+    ref.key,
+  );
+  if (
+    !item ||
+    !item.isPDFAttachment() ||
+    !manifest.pdfMtime ||
+    Math.abs(
+      ((await item.attachmentModificationTime) ?? 0) - manifest.pdfMtime,
+    ) > 1
+  )
+    return null;
+  const file = await item.getFilePathAsync();
+  if (!file) return null;
+  const stamp = dir + "|" + manifest.parsedAt;
+  if (lastCropIndex?.stamp !== stamp) {
+    lastCropIndex = {
+      stamp,
+      index: readJson(joinPath(dir, BOXES_FILE)).then((boxes) =>
+        overlayIndex(boxes as NormalizedBox[]),
+      ),
+    };
+  }
+  const rect = (await lastCropIndex.index).get(key);
+  if (
+    !rect ||
+    rect.length !== 7 ||
+    !rect.every((v) => Number.isSafeInteger(v) && v >= 0) ||
+    rect[0] < 1 ||
+    rect[1] > 6000 ||
+    rect[2] > 6000 ||
+    !rect[5] ||
+    !rect[6]
+  )
+    return null;
+  const bytes = await renderCrop(toNativePath(file), rect);
+  return {
+    path: "images/" + key,
+    mime: "image/png",
+    bytes,
+    dataURL: "data:image/png;base64," + bytesToBase64(bytes),
+  };
+}
 async function readImageFromDir(
   dir: string,
   imageMarkdownPath: string,
+  ref: AttachmentKeyRef,
 ): Promise<MinerUImageReadResult | null> {
   const relativePath = normalizeMinerUImageMarkdownPath(imageMarkdownPath);
   if (!relativePath) {
@@ -430,7 +550,13 @@ async function readImageFromDir(
   }
   const imagePath = joinPath(dir, IMAGES_DIR, relativePath);
   if (!(await exists(imagePath))) {
-    return null;
+    try {
+      return await cropFromSource(dir, relativePath, ref);
+    } catch (error) {
+      lastCropIndex = undefined;
+      Zotero.logError(error instanceof Error ? error : Error(String(error)));
+      return null;
+    }
   }
   const bytes = await readBytes(imagePath);
   const mime = getImageMimeType(relativePath);
